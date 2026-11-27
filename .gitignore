@@ -6,6 +6,7 @@ __pycache__/
 
 # Datasets, zips, and model artifacts
 *.zip
+DATASET/dataset_demo/
 DATASET/RAW_DATASET/
 DATASET/PROCESSED_DEMO/
 DATASET/MODELS/

@@ -91,6 +91,8 @@ def evidence_bq(cls, rule, strength, a):
         return "B: sandwich heuristics (Qin et al. 2022)"
     if cls == "address_poisoning":
         return "B: poisoning criteria (Tsuchiya et al. 2025)"
+    if cls == "flash_loan_attack":
+        return "B: one-shot flash-loan borrower (<=24h deploy, <=3 txs)"
     return f"B: {cls} rule"
 
 
@@ -102,7 +104,7 @@ for r in csv.DictReader(open(find("clone_candidates.csv"))):
 
 cands = defaultdict(dict)          # address -> class -> (year, evidence, source, strength)
 SOURCES = {"published_candidates.csv": ("rug_pull", "malicious_mev", "address_poisoning", "spam_impersonation_token"),
-           "bigquery_candidates.csv": ("honeypot", "Benign")}   # its other classes used rules that were replaced
+           "bigquery_candidates.csv": ("honeypot", "Benign", "flash_loan_attack")}   # other classes used replaced rules
 # a poisoning token only counts as counterfeit if its name or symbol copies a top token (the Gao list); the export
 # calls every token outside its authentic list counterfeit, which gave 4.6x the contracts Tsuchiya et al. report
 gao = {r["address"].strip().lower() for r in csv.DictReader(open(find("published_candidates.csv"), encoding="utf-8"))
@@ -135,6 +137,7 @@ for line in open(find("daas_profit_sharing_contracts.log"), encoding="utf-8"):
 print(f"DaaS drainer contracts read: {n_daas:,}")
 
 n_v1_mev_only = 0
+n_v1_flash_dropped = 0
 for r in csv.DictReader(open(find("dataset_v2_provenance.csv"), encoding="utf-8")):
     a, cls = r["address"].strip().lower(), r["class_name"]
     if cls not in CURATED or not ok(a):
@@ -148,10 +151,15 @@ for r in csv.DictReader(open(find("dataset_v2_provenance.csv"), encoding="utf-8"
             cands[a][cls] = (by or y, "A: curated list + on-chain rule", f"{r['source']} | {bsrc}", s + 1e7)
     elif cls == "malicious_mev":   # a v1 label with no sandwich under Qin's heuristics is no evidence of harmful MEV;
         n_v1_mev_only += 1         # these rows included DEX pools (UniswapV2Pair), none of which the Qin rule flags
+    elif cls == "flash_loan_attack" and r["evidence"][:1] == "C":
+        # inherited v1 flash_loan_attack labels include victim protocols & tokens (CRV, crvUSD, Pendle, etc.);
+        # keep only curated Evidence-B rows plus BigQuery one-shot flash-loan borrowers
+        n_v1_flash_dropped += 1
     else:
         cands[a][cls] = (y, r["evidence"], r["source"], 1e7)   # curated rows go ahead of rule-only rows
 
 print(f"v1 malicious_mev labels dropped, no sandwich under Qin's heuristics: {n_v1_mev_only:,}")
+print(f"v1 flash_loan_attack labels dropped (victim/protocol contamination): {n_v1_flash_dropped:,}")
 
 v1 = {}
 try:
