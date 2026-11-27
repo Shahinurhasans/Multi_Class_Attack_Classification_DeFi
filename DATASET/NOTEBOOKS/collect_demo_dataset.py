@@ -64,14 +64,17 @@ def api_get(params):
         time.sleep(SLEEP_SEC)
         try:
             resp = session.get(API_URL, params=full_params, timeout=20).json()
-            msg = str(resp.get("result", "")).lower()
+            res = resp.get("result", "")
 
-            if "daily" in msg:
-                raise SystemExit("Etherscan daily limit reached. Re-run tomorrow to resume.")
-            if "rate limit" in msg:
-                print("  rate limit hit, waiting 10s...")
-                time.sleep(10)
-                continue
+            # Only check for rate/daily limits when result is an error string (not a data list or 0x bytecode)
+            if isinstance(res, str) and not res.startswith("0x"):
+                msg = res.lower()
+                if "daily" in msg:
+                    raise SystemExit(f"Etherscan daily limit reached: {res}")
+                if "rate limit" in msg:
+                    print("  rate limit hit, waiting 10s...")
+                    time.sleep(10)
+                    continue
 
             return resp
         except SystemExit:
