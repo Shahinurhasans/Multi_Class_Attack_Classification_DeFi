@@ -1,1 +1,12 @@
-DATASET/
+# Python / virtual environments
+.venv/
+DATASET/.venv/
+__pycache__/
+*.pyc
+
+# Datasets, zips, and model artifacts
+*.zip
+DATASET/RAW_DATASET/
+DATASET/PROCESSED_DEMO/
+DATASET/MODELS/
+DATASET/RESULTS_DEMO/

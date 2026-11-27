@@ -8,7 +8,7 @@ import pandas as pd
 import requests
 
 # ---------------- CONFIG ----------------
-API_KEY = ""
+API_KEY = os.environ.get("ETHERSCAN_API_KEY", "YOUR_ETHERSCAN_API_KEY")
 API_URL = "https://api.etherscan.io/v2/api"
 CHAIN_ID = 1
 

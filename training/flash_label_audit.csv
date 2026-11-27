@@ -1,0 +1,45 @@
+address,verdict,action,evidence
+0x9813037ee2218799597d83d4a5b6f3b6778218d9,protocol_or_token,remove,Etherscan tag: ShibaSwap: BONE Token
+0xf65b5c5104c4fafd4b709d9d60a185eae063276c,protocol_or_token,remove,Etherscan tag: Truebit: TRU Token
+0xd533a949740bb3306d119cc777fa900ba034cd52,protocol_or_token,remove,Etherscan tag: Curve: CRV Token
+0x474021845c4643113458ea4414bdb7fb74a01a77,protocol_or_token,remove,Etherscan tag: Lunos: UNO Token
+0x88a69b4e698a4b090df6cf5bd7b2d47325ad30a3,protocol_or_token,remove,Etherscan tag: Nomad: ERC20 Bridge
+0x797aab1ce7c01eb727ab980762ba88e7133d2157,protocol_or_token,remove,Etherscan tag: Cream.Finance: crUSDT Token
+0xb05cabcd99cf9a73b19805edefc5f67ca5d1895e,protocol_or_token,remove,Etherscan tag: Pendle: PT-rsETH-27JUN2024 Token 2
+0x1982b2f5814301d4e9a8b0201555376e62f82428,protocol_or_token,remove,Etherscan tag: Lido: Aave interest bearing STETH
+0xfdcdfa378818ac358739621ddfa8582e6ac1adcb,protocol_or_token,remove,Etherscan tag: Curio Invest: CSC Token
+0x40aa958dd87fc8305b97f2ba922cddca374bcd7f,protocol_or_token,remove,Etherscan tag: OKX: DEX Token Approval 1
+0xf0b7de03134857391d8d43ed48e20edf21461097,protocol_or_token,remove,Etherscan tag: 88mph: 88mph-yaLINK-Deposit Token
+0xd5d82b6addc9027b22dca772aa68d5d74cdbdf44,protocol_or_token,remove,Etherscan tag: Safe: Default Callback Handler 1.1.1
+0xf42c318dbfbaab0eee040279c6a2588fa01a961d,protocol_deployer,remove,Etherscan creator tag: Akutar: Deployer
+0x3f4d749675b3e48bccd932033808a7079328eb48,protocol_deployer,remove,Etherscan creator tag: SuperRare: Deployer 2
+0xa89bd606d5dadda60242e8dedeebc95c41ad8986,protocol_deployer,remove,Etherscan creator tag: DefiDollar: Deployer
+0x8125afd067094cd573255f82795339b9fe2a40ab,protocol_deployer,remove,Etherscan creator tag: Alkemi Network DAO: Deployer
+0x7094e706e75e13d1e0ea237f71a7c4511e9d270b,protocol_deployer,remove,Etherscan creator tag: Hegic: Deployer
+0xd55ada00494d96ce1029c201425249f9dfd216cc,protocol_deployer,remove,Etherscan creator tag: Harvest.Finance: Deployer
+0x829c3ae2e82760ecead0f384918a650f8a31ba18,protocol_deployer,remove,Etherscan creator tag: Wise: Deployer
+0x9ab8a49677a20fc0cc694479df4462a82b4cc1c4,protocol_deployer,remove,Etherscan creator tag: Wise: Deployer
+0xe033cb1bb400c0983fa60ce62f8ecdf6a16fce09,protocol_deployer,remove,Etherscan creator tag: Usual: Deployer 4
+0x8cc0c46000a6a4097f9c62293ce62ee5b81e6dfd,dex_pool,remove,Etherscan tag: Uniswap V2: VRUG
+0xb23fc1241e1bc1a5542a438775809d38099838fe,dex_pool,remove,Etherscan tag: Uniswap V2: SASHA 21
+0xe0554a476a092703abdb3ef35c80e0d76d32939f,dex_pool,remove,Etherscan tag: Uniswap V3: USDC 4
+0xac4b3dacb91461209ae9d41ec517c2b9cb1b7daf,dex_pool,remove,Etherscan tag: Uniswap V3: APE 7
+0xc5a61d56ca395fcb87f148532369595e31286d0e,wallet,remove,EIP-7702 delegated wallet: code 0xef0100 plus delegate and 1333 sent transactions
+0xa36be47700c079bd94adc09f35b0fa93a55297bc,likely_protocol,remove,No tag; 38 senders using depositCollateral and withdrawCollateral
+0xa6447f6156effd23ec3b57d5edd978349e4e192d,likely_protocol,remove,No tag; JokInTheBoxStaking with 30 senders using stake and unstake
+0xdbb20a979a92cccce15229e41c9b082d5b5d7e31,likely_protocol,remove,No tag; WeightedIndex with 129 senders
+0x2487f3497706de6bcd0b755435014f0aa170bf06,likely_protocol,remove,No tag; verified AaveCollateralVault with no normal transactions
+0xcd6ca2f0d0c182c5049d9a1f65cde51a706ae142,likely_protocol,remove,No exploit tag; verified leverage strategy using Balancer flash loans as a normal feature
+0x4a3097cdaa8f93c8da1561328fdc13b64e710dcc,likely_protocol,remove,No tag; minimal proxy with 82 senders using contributeToPool
+0x3deb9c1966f8db9f8dc8189e3cad8e55e2378338,likely_smart_wallet,remove,No tag; Proxy where the creator sent 92 of 93 calls through execTransaction
+0xf70f691d30ce23786cfb3a1522cfd76d159aca8d,attack_linked,keep,Etherscan creator tag: XCarnival Exploiter
+0x83e056ba00beae4d8aa83deb326a90a4e100d0c1,attack_flash_evidence,keep,Etherscan creator tag: CRV/ETH Exploiter; Balancer flash loan callback and transfers
+0x466b85b49ec0c5c1eb402d5ea3c4b88864ea0f04,attack_flash_evidence,keep,Etherscan creator tag: Frontrunner (JPEGd_69 Exploit); Balancer flash loan callback and transfers
+0xff13d5899aa7d84c10e4cd6fb030b80554424136,attack_linked,keep,Etherscan creator tag: MetaPool Exploiter 2
+0xe1091d17473b049cccd65c54f71677da85b77a45,attack_linked,keep,Etherscan creator tag: Abracadabra.Money Exploiter
+0xfd51531b26f9be08240f7459eea5be80d5b047d9,flash_evidence,keep,No tag; ERC-3156 callback and Maker flash transfers; curated list
+0x5e2fff7bbc7c634992170ff18240b8f10c4d48c6,curated_only,keep,No tag; 63-byte code; on the curated public list
+0x9926796371e0107abe406128fa801fda0e436f44,unverified_attacker_like,keep,No tag; 60-byte code with one borrow and repay shaped transaction
+0xa6dc1fc33c03513a762cdf2810f163b9b0fd3a71,unverified_attacker_like,keep,No tag; unverified one-shot contract called only by its creator
+0x25126f207db7dc427415ea640ce0187767403907,unknown,keep,No tag; proxy with no normal transactions; evidence inconclusive
+0xf4a21ac7e51d17a0e1c8b59f7a98bb7a97806f14,unknown,keep,No tag; LeverageUp with only its creation transaction; evidence inconclusive
