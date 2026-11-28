@@ -1,6 +1,6 @@
 # Multi_Class_Attack_Classification_DeFi
 
-Multi-class classification of Ethereum smart-contract attacks (2020–2025) across **9 contract-only classes**, combining on-chain transaction/token histories, runtime and creation bytecode, and optional verified source code.
+**Multi-label** classification of Ethereum smart-contract attacks (2020–2025) across **8 binary attack labels** (with `benign` represented as the all-zero vector `[0, 0, 0, 0, 0, 0, 0, 0]`), combining on-chain transaction/token histories, runtime and creation bytecode, and optional verified source code.
 
 ---
 
@@ -22,15 +22,15 @@ All candidates are Ethereum **smart contracts** active between **2020 and 2025**
 
 ---
 
-## Conflict Resolution & Data Hygiene
+## Multi-Label Formulation & Data Hygiene
 
-* **Single label per address:** When an address matches multiple rules, specificity priority applies:
-  `exploit_contract` > `flash_loan_attack` > `malicious_mev` > `phishing` > `address_poisoning` > `honeypot` > `rug_pull` > `spam_impersonation_token` > `benign`.
-* **False-positive guards:**
+* **Composite attacks preserved (13,278 multi-label candidates):** Genuine attack-vs-attack overlaps are kept as multi-hot vectors (`labels`, `num_labels`, `y_phishing` … `y_exploit_contract`) rather than dropped—for example `honeypot|rug_pull` (6,967), `address_poisoning|spam_impersonation_token` (5,122), `rug_pull|spam_impersonation_token` (469), and `honeypot|rug_pull|spam_impersonation_token` (378).
+* **Primary sampling bucket (`class_id`):** Each contract appears once in `etherscan_candidates.csv`, assigned a primary sampling bucket by specificity (`exploit_contract` > `flash_loan_attack` > `malicious_mev` > `phishing` > `address_poisoning` > `honeypot` > `rug_pull` > `spam_impersonation_token` > `benign`) so collection stays balanced while preserving all active attack labels.
+* **False-positive & `benign` conflict guards:**
+  * `benign` cannot co-exist with any attack label (`benign` = all 8 `y_*` flags equal to `0`).
   * Rule-only `malicious_mev` yields to token/benign classes (avoids tax tokens and routers).
   * `spam_impersonation_token` yields to `benign` (avoids long-lived legitimate tokens sharing a ticker).
-  * Rule-only `honeypot ∩ rug_pull` overlaps without clone evidence are dropped.
-  * Fabricated/vanity placeholder addresses and contested v1-vs-v2 attack/benign disagreements are dropped.
+  * Fabricated/vanity placeholder addresses, victim protocols, and contested v1-vs-v2 attack/benign disagreements are dropped.
 * **Year-balanced priority ordering:** Candidates are ordered by evidence tier (**A → B → C**) and interleaved round-robin across years (2020–2025).
 * **Anti-leakage controls during collection:**
   * **Contract-only:** EOAs and EIP-7702 delegated wallets (`0xef0100` + 20 bytes) are skipped; self-destructed contracts are retained via creation records.

@@ -1,20 +1,26 @@
-"""Merge BigQuery candidates and curated lists into one address/class CSV for .sol collection.
+"""Merge BigQuery candidates and curated lists into one multi-label address CSV for collection.
 
 usage: python build_etherscan_candidates.py
 input : RAW_DATASET/published_candidates.csv  (from kaggle_export_published_rules.py: rug_pull, malicious_mev,
                                                address_poisoning, spam_impersonation_token)
-        RAW_DATASET/bigquery_candidates.csv   (from kaggle_export_addresses.py: only honeypot and Benign are used)
+        RAW_DATASET/bigquery_candidates.csv   (from kaggle_export_addresses.py: honeypot, Benign, flash_loan_attack)
         RAW_DATASET/daas_profit_sharing_contracts.log  (He et al., IMC 2025 drainer dataset: phishing)
         RAW_DATASET/dataset_v2_provenance.csv  (curated phishing / flash / MEV / exploit rows)
         RAW_DATASET/clone_candidates.csv       (bytecode clones of known honeypots, raises honeypot evidence)
         master_dataset_final_8class.csv        (v1 labels, optional: used only to drop contested addresses)
 output: RAW_DATASET/etherscan_candidates.csv
-        address, class_name, class_id, year, evidence, source, priority
+        address, class_name, class_id, labels, num_labels, year, evidence, source, priority,
+        y_phishing, y_honeypot, y_rug_pull, y_address_poisoning, y_malicious_mev,
+        y_flash_loan_attack, y_spam_impersonation_token, y_exploit_contract
 
-Each address gets exactly one class. Within a class, priority 1 is fetched first: evidence A, then B, then C,
-and inside each level the years take turns, so stopping at any point still leaves a year-balanced class.
-Every class holds several times its target because many contracts have no verified source on Etherscan;
-the collector walks down the priority order until TARGET verified sources are in hand.
+Multi-label design:
+  - Benign = all 8 binary attack labels are 0 (labels="Benign", num_labels=0).
+  - Genuine attack-vs-attack overlaps (e.g., honeypot + rug_pull, spam_impersonation_token + address_poisoning)
+    are KEPT as multi-label vectors instead of being dropped.
+  - False-positive / contradictory overlaps (Benign vs Attack, rule-only MEV on tokens/routers,
+    v1-vs-v2 Benign disagreements, victim protocols) are still resolved or dropped.
+  - Each address appears once, assigned a primary sampling bucket (class_name / class_id) by specificity
+    so the collector can still sample balanced pools across all 9 buckets while preserving all active labels.
 """
 import csv
 import hashlib
@@ -37,14 +43,17 @@ def find(name):
                 return os.path.join(root, name)
     raise SystemExit(f"cannot find {name}: put it in {RAW} or attach it to the Kaggle notebook (Add Input)")
 
+
 YEARS = list(range(2020, 2026))
-MAX_PER_CLASS = 12000      # candidates kept per class (about 6x the target)
+MAX_PER_CLASS = 12000      # candidates kept per primary bucket (about 6x the target)
 
 CLASSES = {"Benign": 0, "phishing": 1, "honeypot": 2, "rug_pull": 3, "address_poisoning": 4,
            "malicious_mev": 5, "flash_loan_attack": 6, "spam_impersonation_token": 7, "exploit_contract": 8}
+ATTACK_CLASSES = ["phishing", "honeypot", "rug_pull", "address_poisoning",
+                  "malicious_mev", "flash_loan_attack", "spam_impersonation_token", "exploit_contract"]
 TARGET = {"Benign": 1900, "phishing": 1850, "honeypot": 1700, "rug_pull": 1870, "address_poisoning": 1800,
           "malicious_mev": 1700, "flash_loan_attack": 1690, "spam_impersonation_token": 1770, "exploit_contract": 543}
-# an address found by several rules keeps the most specific class; Benign only keeps what no rule flagged
+# primary sampling bucket order (most specific first); all active attack labels are still kept in `labels` and `y_*`
 PRIORITY = ["exploit_contract", "flash_loan_attack", "malicious_mev", "phishing", "address_poisoning",
             "honeypot", "rug_pull", "spam_impersonation_token", "Benign"]
 CURATED = ("phishing", "flash_loan_attack", "malicious_mev", "exploit_contract")
@@ -169,9 +178,11 @@ try:
 except SystemExit:
     print("v1 master not found: contested-label check skipped")
 
-# ---------------------------------------------------------------- one class per address
+# ---------------------------------------------------------------- multi-label resolution per address
 pool = defaultdict(list)
 conflict = Counter()
+combo_counts = Counter()
+
 for a, by_cls in cands.items():
     victim = [c for c in CURATED if c in by_cls and by_cls[c][1][:1] == "C"]
     if victim and "Benign" in by_cls:
@@ -183,27 +194,37 @@ for a, by_cls in cands.items():
         if weak in by_cls and by_cls[weak][3] < 1e7 and stronger & by_cls.keys():   # curated rows never yield
             conflict[f"{weak} rule dropped (address is {'/'.join(sorted(stronger & by_cls.keys()))})"] += 1
             by_cls = {c: v for c, v in by_cls.items() if c != weak}
-    if {"honeypot", "rug_pull"} <= by_cls.keys() and by_cls["honeypot"][1][:1] != "A":
-        # meets both definitions and only bytecode evidence can settle it, so it is in neither class
-        conflict["dropped: rule-only honeypot that also meets the rug-pull definition"] += 1
-        by_cls = {c: v for c, v in by_cls.items() if c not in ("honeypot", "rug_pull", "Benign")}
-        if not by_cls:
-            continue
-    cls = next(c for c in PRIORITY if c in by_cls)
-    for other in by_cls:
-        if other != cls:
-            conflict[f"{other} -> {cls}"] += 1
-    old = v1.get(a)
-    if old and (cls == "Benign") != (old == "Benign") and DAAS not in by_cls[cls][2]:   # published list outranks v1
-        # v1 and v2 disagree on attack vs benign: contested, so it is in neither class.
-        # (attack-vs-attack disagreements are kept, e.g. v1 rug_pull trapdoor tokens are honeypots here)
-        conflict[f"dropped: v2 {cls} but v1 {old}"] += 1
+    if not by_cls:
         continue
-    y, ev, src, s = by_cls[cls]
-    pool[cls].append((a, y, ev, src, s))
+
+    # Benign cannot co-exist with any attack label: drop Benign if any attack remains
+    attack_labels = [c for c in ATTACK_CLASSES if c in by_cls]
+    if attack_labels and "Benign" in by_cls:
+        conflict[f"Benign dropped (also {'|'.join(attack_labels)})"] += 1
+        by_cls = {c: v for c, v in by_cls.items() if c != "Benign"}
+
+    is_benign = len(attack_labels) == 0
+    primary_cls = next(c for c in PRIORITY if c in by_cls)
+
+    old = v1.get(a)
+    has_daas = any(DAAS in v[2] for v in by_cls.values())
+    if old and is_benign != (old == "Benign") and not has_daas:   # published list outranks v1
+        # v1 and v2 disagree on attack vs benign: contested, so it is in neither
+        conflict[f"dropped: v2 {primary_cls} but v1 {old}"] += 1
+        continue
+
+    y, ev, src, s = by_cls[primary_cls]
+    # Combine sources if multi-label so provenance of every active label is preserved
+    if len(attack_labels) > 1:
+        ev = min(by_cls[c][1] for c in attack_labels)   # best evidence level (A < B < C)
+        src = " || ".join(f"[{c}] {by_cls[c][2]}" for c in attack_labels)
+        combo_counts["|".join(attack_labels)] += 1
+
+    label_str = "|".join(attack_labels) if attack_labels else "Benign"
+    pool[primary_cls].append((a, y, ev, src, s, attack_labels, label_str))
 
 
-# ---------------------------------------------------------------- priority order inside each class
+# ---------------------------------------------------------------- priority order inside each primary bucket
 def tiebreak(a):
     return hashlib.sha256(a.encode()).hexdigest()   # deterministic shuffle
 
@@ -226,31 +247,48 @@ for cls, items in pool.items():
             for q in queues:
                 ordered.append(q.pop(0))
             queues = [q for q in queues if q]
-    for rank, (a, y, ev, src, s) in enumerate(ordered[:MAX_PER_CLASS], 1):
-        rows.append((a, cls, CLASSES[cls], y or "", ev, src, rank))
+    for rank, (a, y, ev, src, s, attack_labels, label_str) in enumerate(ordered[:MAX_PER_CLASS], 1):
+        multi_hot = [1 if c in attack_labels else 0 for c in ATTACK_CLASSES]
+        rows.append((a, cls, CLASSES[cls], label_str, len(attack_labels), y or "", ev, src, rank, *multi_hot))
 
-rows.sort(key=lambda r: (r[2], r[6]))
+rows.sort(key=lambda r: (r[2], r[8]))
+header = ["address", "class_name", "class_id", "labels", "num_labels", "year", "evidence", "source", "priority"] + \
+         [f"y_{c}" for c in ATTACK_CLASSES]
 with open(OUT, "w", newline="", encoding="utf-8") as f:
     w = csv.writer(f)
-    w.writerow(["address", "class_name", "class_id", "year", "evidence", "source", "priority"])
+    w.writerow(header)
     w.writerows(rows)
 
 # ---------------------------------------------------------------- report
 cnt = Counter(r[1] for r in rows)
 ev = defaultdict(Counter)
 yr = defaultdict(Counter)
+label_pos = Counter()
+kept_combos = Counter()
 for r in rows:
-    ev[r[1]][r[4][:1]] += 1
-    yr[r[1]][r[3] or "undated"] += 1
+    ev[r[1]][r[6][:1]] += 1
+    yr[r[1]][r[5] or "undated"] += 1
+    if r[4] > 1:
+        kept_combos[r[3]] += 1
+    for i, c in enumerate(ATTACK_CLASSES):
+        if r[9 + i] == 1:
+            label_pos[c] += 1
+
 cols = YEARS + ["undated"]
-print(f"{'id':>3} {'class':26}{'cands':>7}{'target':>8}{'x':>6}   A/B/C        " + "".join(f"{c:>8}" for c in cols))
+print(f"{'id':>3} {'primary_bucket':26}{'cands':>7}{'pos_lbl':>8}{'target':>8}   A/B/C        " + "".join(f"{c:>8}" for c in cols))
 for cls, cid in CLASSES.items():
     n = cnt.get(cls, 0)
-    flag = "" if n >= 2 * TARGET[cls] else "  <- thin: fewer than 2x target before Etherscan filtering"
+    pos = n if cls == "Benign" else label_pos[cls]
+    flag = "" if n >= 2 * TARGET[cls] else "  <- thin"
     abc = "/".join(str(ev[cls][k]) for k in "ABC")
-    print(f"{cid:>3} {cls:26}{n:>7}{TARGET[cls]:>8}{n / TARGET[cls]:>6.1f}   {abc:12} "
+    print(f"{cid:>3} {cls:26}{n:>7}{pos:>8}{TARGET[cls]:>8}   {abc:12} "
           + "".join(f"{yr[cls][c] or '':>8}" for c in cols) + flag)
-print(f"\nrows: {len(rows):,}   written: {OUT}")
-print("re-labelled / dropped on overlap:")
-for k, n in conflict.most_common():
+
+multi_n = sum(1 for r in rows if r[4] > 1)
+print(f"\nrows: {len(rows):,}   multi-label rows (>=2 attacks): {multi_n:,}   written: {OUT}")
+print("\ntop kept multi-label combinations (in final CSV):")
+for k, n in kept_combos.most_common(12):
+    print(f"  {n:>6}  {k}")
+print("\nfalse-positive / Benign conflicts dropped:")
+for k, n in conflict.most_common(15):
     print(f"  {n:>6}  {k}")
