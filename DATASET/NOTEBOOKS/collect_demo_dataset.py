@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import re
 import time
 from datetime import datetime, timezone
 
@@ -12,13 +13,13 @@ API_KEY = ""
 API_URL = "https://api.etherscan.io/v2/api"
 CHAIN_ID = 1
 
-DEMO_MAX = 50           # set to None for full dataset
 TX_LIMIT = 10000        # max records per type (normal, internal, token)
 PAGE_SIZE = 1000        # Etherscan free plan limit per call
 SLEEP_SEC = 0.25        # delay between API calls (~4 calls/sec)
 REQUIRE_SOURCE = False  # keep False: most attack contracts are unverified
 
-TARGET_LABELS = [0, 1, 2, 3, 4, 5, 6, 7, 8]  # change to e.g. [0] to run one class
+# Full collection across all 8 classes (exploit_contract dropped; no per-class cap)
+TARGET_LABELS = [0, 1, 2, 3, 4, 5, 6, 7]  # change to e.g. [0] to run one class at a time
 
 CLASS_MAP = {
     0: "benign",
@@ -29,27 +30,27 @@ CLASS_MAP = {
     5: "malicious_mev",
     6: "flash_loan_attack",
     7: "spam_impersonation_token",
-    8: "exploit_contract",
 }
 
-FULL_TARGETS = {
-    "benign": 1900,
-    "phishing": 1850,
-    "honeypot": 1700,
-    "rug_pull": 1870,
-    "address_poisoning": 1800,
-    "malicious_mev": 1700,
-    "flash_loan_attack": 1690,
-    "spam_impersonation_token": 1770,
-    "exploit_contract": 543,
-}
+ATTACK_LABELS = [
+    "phishing",
+    "honeypot",
+    "rug_pull",
+    "address_poisoning",
+    "malicious_mev",
+    "flash_loan_attack",
+    "spam_impersonation_token",
+]
 
-ATTACKER_CLASSES = {"malicious_mev", "flash_loan_attack", "exploit_contract"}
+ATTACKER_CLASSES = {"malicious_mev", "flash_loan_attack"}
 INFRA_NAMES = {"UniswapV2Pair", "UniswapV3Pool", "PancakePair", "DefaultCallbackHandler"}
+
+EIP1167_RE = re.compile(r"363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3")
+EIP1967_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 
 # ---------------- KAGGLE PATHS ----------------
 CANDIDATES_FILE = "/kaggle/input/datasets/zerotoinfinitya/etherscan-candidates-csv/etherscan_candidates.csv"
-OUT_DIR = os.path.join("/kaggle/working", "dataset_demo" if DEMO_MAX else "dataset_full")
+OUT_DIR = "/kaggle/working/dataset_full"
 os.makedirs(OUT_DIR, exist_ok=True)
 session = requests.Session()
 
@@ -206,25 +207,19 @@ def save_source_files(src_meta, folder, fallback_name):
     return len(files)
 
 
-# ---------------- COMPUTE TARGETS ----------------
-if DEMO_MAX:
-    scale = DEMO_MAX / max(FULL_TARGETS.values())
-    TARGETS = {k: max(1, round(v * scale)) for k, v in FULL_TARGETS.items()}
-else:
-    TARGETS = dict(FULL_TARGETS)
+# ---------------- LOAD CANDIDATES (FULL, NO CAP) ----------------
+all_cands = pd.read_csv(CANDIDATES_FILE, low_memory=False)
+all_cands["address"] = all_cands["address"].astype(str).str.strip().str.lower()
+all_cands = all_cands[all_cands["class_id"].isin(CLASS_MAP.keys())].copy()
 
 print("Candidates file:", CANDIDATES_FILE)
 print("Output folder  :", OUT_DIR)
-print("Targets        :", {CLASS_MAP[i]: TARGETS[CLASS_MAP[i]] for i in TARGET_LABELS})
-
-all_cands = pd.read_csv(CANDIDATES_FILE, low_memory=False)
-all_cands["address"] = all_cands["address"].astype(str).str.strip().str.lower()
+print("Full counts    :", {CLASS_MAP[i]: int((all_cands["class_id"] == i).sum()) for i in TARGET_LABELS})
 
 
 # ---------------- MAIN LOOP OVER CLASSES ----------------
 for label in TARGET_LABELS:
     class_name = CLASS_MAP[label]
-    target = TARGETS[class_name]
 
     # Create folders for this class
     cdir = os.path.join(OUT_DIR, class_name)
@@ -254,22 +249,19 @@ for label in TARGET_LABELS:
 
     collected = len(pd.read_csv(master_file)) if os.path.exists(master_file) else 0
     rows = all_cands[all_cands["class_id"] == label].sort_values("priority")
+    total_cands = len(rows)
 
-    print(f"\n=== Class {label}: {class_name} (already collected {collected}/{target}) ===")
+    print(f"\n=== Class {label}: {class_name} (already collected {collected:,} / {total_cands:,} candidates) ===")
 
     wallets_skipped = 0
     failed_count = 0
 
-    for _, row in rows.iterrows():
-        if collected >= target:
-            print(f"\n🎯 Target reached: {collected}/{target} for {class_name}")
-            break
-
+    for idx_pos, (_, row) in enumerate(rows.iterrows(), 1):
         addr = row["address"]
         if addr in done:
             continue
 
-        print(f"\n[{collected + 1}/{target}] {addr}  (label={label} / {class_name})  priority={row['priority']}")
+        print(f"\n[{idx_pos}/{total_cands}] {addr}  (label={label} / {class_name})  priority={row['priority']}")
 
         try:
             # 1. Check bytecode & creation (skip EOAs and EIP-7702 delegated wallets)
@@ -336,8 +328,28 @@ for label in TARGET_LABELS:
             bal_raw = str(bal_resp.get("result", "0"))
             balance_wei = int(bal_raw) if bal_raw.isdigit() else 0
 
-            # 4. Proxy implementation (if Etherscan reports one)
-            impl_addr = src.get("Implementation", "").lower() if src.get("Proxy") == "1" and src.get("Implementation") else None
+            # 4. Proxy implementation (Etherscan, EIP-1167 minimal proxy, or EIP-1967 storage slot)
+            impl_addr = None
+            if src.get("Proxy") == "1" and src.get("Implementation"):
+                impl_addr = src["Implementation"].lower()
+            elif code_bytes:
+                m = EIP1167_RE.fullmatch(code_bytes.hex())
+                if m:
+                    impl_addr = "0x" + m.group(1)
+                elif b"\xf4" in code_bytes:  # DELEGATECALL
+                    slot_resp = api_get({
+                        "module": "proxy",
+                        "action": "eth_getStorageAt",
+                        "address": addr,
+                        "position": EIP1967_SLOT,
+                        "tag": "latest",
+                    })
+                    slot_hex = slot_resp.get("result", "0x0")
+                    if isinstance(slot_hex, str) and slot_hex.startswith("0x"):
+                        slot_val = int(slot_hex[2:] or "0", 16)
+                        if slot_val > 0:
+                            impl_addr = f"0x{slot_val & ((1 << 160) - 1):040x}"
+
             impl_bytes = b""
             if impl_addr:
                 imp_resp = api_get({"module": "proxy", "action": "eth_getCode", "address": impl_addr, "tag": "latest"})
@@ -412,20 +424,19 @@ for label in TARGET_LABELS:
             last_ts = timestamps[-1] if timestamps else None
             active_days = (last_ts - first_ts) / 86400.0 if (first_ts and last_ts) else 0.0
 
+            y_flags = {
+                f"y_{name}": int(row.get(f"y_{name}", 1 if class_name == name else 0))
+                for name in ATTACK_LABELS
+            }
+            active_attacks = [name for name in ATTACK_LABELS if y_flags[f"y_{name}"] == 1]
+
             stats = {
                 "address": addr,
                 "label": label,
                 "class_name": class_name,
-                "labels": row.get("labels", class_name),
-                "num_labels": int(row.get("num_labels", 0 if label == 0 else 1)),
-                "y_phishing": int(row.get("y_phishing", 1 if label == 1 else 0)),
-                "y_honeypot": int(row.get("y_honeypot", 1 if label == 2 else 0)),
-                "y_rug_pull": int(row.get("y_rug_pull", 1 if label == 3 else 0)),
-                "y_address_poisoning": int(row.get("y_address_poisoning", 1 if label == 4 else 0)),
-                "y_malicious_mev": int(row.get("y_malicious_mev", 1 if label == 5 else 0)),
-                "y_flash_loan_attack": int(row.get("y_flash_loan_attack", 1 if label == 6 else 0)),
-                "y_spam_impersonation_token": int(row.get("y_spam_impersonation_token", 1 if label == 7 else 0)),
-                "y_exploit_contract": int(row.get("y_exploit_contract", 1 if label == 8 else 0)),
+                "labels": "|".join(active_attacks) if active_attacks else "benign",
+                "num_labels": len(active_attacks),
+                **y_flags,
                 "candidate_year": row.get("year"),
                 "candidate_evidence": row.get("evidence"),
                 "has_source": has_source,           # metadata only (do not use as ML feature)
@@ -480,7 +491,7 @@ for label in TARGET_LABELS:
             collected += 1
             partial_flag = f"⚠️ PARTIAL (before block {cut_block})" if cut_block else "✅ FULL"
             print(f"  txs={len(normal_tx):,}  internal={len(tx_data['txlistinternal']):,}  erc20={len(tx_data['tokentx']):,}  bal={balance_wei / 1e18:.4f} ETH  {partial_flag}")
-            print(f"  ✅ Checkpointed ({collected}/{target} | wallets skipped: {wallets_skipped}, failed: {failed_count})")
+            print(f"  ✅ Checkpointed ({collected:,} collected | {idx_pos:,}/{total_cands:,} checked | wallets skipped: {wallets_skipped}, failed: {failed_count})")
 
         except SystemExit:
             raise
@@ -498,7 +509,7 @@ for label in sorted(CLASS_MAP):
 
 if all_dfs:
     merged = pd.concat(all_dfs, ignore_index=True)
-    merged_file = os.path.join(OUT_DIR, "master_demo_dataset.csv")
+    merged_file = os.path.join(OUT_DIR, "master_full_dataset.csv")
     merged.to_csv(merged_file, index=False)
     print("\nSaved merged dataset:", merged_file, f"({len(merged)} rows)")
     print(merged.groupby("class_name").agg(
