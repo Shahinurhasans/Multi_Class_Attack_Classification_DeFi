@@ -272,7 +272,7 @@ audit_report = {
 with open(os.path.join(RESULT_DIR, "step03_audit_report.json"), "w", encoding="utf-8") as f:
     json.dump(audit_report, f, indent=2)
 
-print("=== STEP 3 AUDIT SUMMARY (254 workable contracts) ===")
+print(f"=== STEP 3 AUDIT SUMMARY ({len(work_df)} workable contracts) ===")
 for k, v in audit_report.items():
     print(f"  {k:32}: {v}")
 

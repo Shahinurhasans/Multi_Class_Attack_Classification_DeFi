@@ -42,16 +42,16 @@ LABELS8 = [
 ]
 ATTACK_LABELS = LABELS8[1:]  # 7 attack labels; benign = all 7 are 0
 
-# Full uncapped counts (68,017 contracts) used to match class imbalance in demo
+# Full target counts (41,837 contracts) used to match class imbalance in demo
 FULL_COUNTS = {
-    "benign": 11840,
+    "benign": 7000,
     "phishing": 3710,
-    "honeypot": 12000,
-    "rug_pull": 12000,
-    "address_poisoning": 12000,
+    "honeypot": 6780,
+    "rug_pull": 6940,
+    "address_poisoning": 6240,
     "malicious_mev": 3013,
     "flash_loan_attack": 1454,
-    "spam_impersonation_token": 12000,
+    "spam_impersonation_token": 6700,
 }
 
 # 4. Set Kaggle demo dataset & candidates paths

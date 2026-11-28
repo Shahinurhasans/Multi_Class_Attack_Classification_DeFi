@@ -14,6 +14,8 @@ import pandas as pd
 MAX_PER_CLASS = 50
 COPY_FILES = True   # copies selected contract JSONs into WORKABLE_DIR
 WORKABLE_DIR = os.path.join(WORK_DIR, "workable_demo")
+if COPY_FILES and os.path.exists(WORKABLE_DIR):
+    shutil.rmtree(WORKABLE_DIR)
 os.makedirs(WORKABLE_DIR, exist_ok=True)
 
 
