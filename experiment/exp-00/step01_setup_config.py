@@ -54,23 +54,26 @@ FULL_COUNTS = {
     "spam_impersonation_token": 12000,
 }
 
-# 4. Auto-find master_demo_dataset.csv and etherscan_candidates.csv on Kaggle
-def find_file(filename):
-    for root_dir in ["/kaggle/input", "/kaggle/working"]:
+# 4. Set Kaggle demo dataset path (and find etherscan_candidates.csv if attached)
+DEMO_INPUT_ROOT = "/kaggle/input/datasets/zerotoinfinitya/demooo-dataset"
+
+def find_file(filename, roots):
+    for root_dir in roots:
         if not os.path.exists(root_dir):
             continue
+        direct = os.path.join(root_dir, filename)
+        if os.path.exists(direct):
+            return direct
         for root, _, files in os.walk(root_dir):
             if filename in files:
                 return os.path.join(root, filename)
     return None
 
-MASTER_CSV = find_file("master_demo_dataset.csv")
-CANDIDATES_CSV = find_file("etherscan_candidates.csv")
+MASTER_CSV = find_file("master_demo_dataset.csv", [DEMO_INPUT_ROOT, "/kaggle/input", "/kaggle/working"])
+CANDIDATES_CSV = find_file("etherscan_candidates.csv", [DEMO_INPUT_ROOT, "/kaggle/input", "/kaggle/working"])
 
 if MASTER_CSV is None:
-    raise FileNotFoundError("Attach dataset_demo to Kaggle (Add Input)!")
-if CANDIDATES_CSV is None:
-    raise FileNotFoundError("Attach etherscan_candidates.csv to Kaggle (Add Input)!")
+    raise FileNotFoundError(f"Could not find master_demo_dataset.csv inside {DEMO_INPUT_ROOT}!")
 
 DEMO_DIR = os.path.dirname(MASTER_CSV)
 
