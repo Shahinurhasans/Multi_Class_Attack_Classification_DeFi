@@ -202,15 +202,15 @@ stored_cat = {}
 
 res_lgb = run_cv("exp01a_lgbm_behav", wrap_store_preds(fit_predict_lgbm, stored_lgb), GROUPED_FOLDS, Y8, GROUPS, tune_thr=True)
 save_exp_result("exp01a_lgbm_behav", "grouped_cv", "lgbm_behav_78", res_lgb)
-np.save(os.path.join(EXP01_CACHE, "oof_exp01a_lgbm.npy"), res_lgb["P7_oof"])
+np.save(os.path.join(EXP01_CACHE, "oof_exp01a_lgbm.npy"), res_lgb["oof_P7"])
 
 res_xgb = run_cv("exp01b_xgb_behav", wrap_store_preds(fit_predict_xgb_behav, stored_xgb), GROUPED_FOLDS, Y8, GROUPS, tune_thr=True)
 save_exp_result("exp01b_xgb_behav", "grouped_cv", "xgb_behav_78", res_xgb)
-np.save(os.path.join(EXP01_CACHE, "oof_exp01b_xgb.npy"), res_xgb["P7_oof"])
+np.save(os.path.join(EXP01_CACHE, "oof_exp01b_xgb.npy"), res_xgb["oof_P7"])
 
 res_cat = run_cv("exp01c_catboost_behav", wrap_store_preds(fit_predict_catboost, stored_cat), GROUPED_FOLDS, Y8, GROUPS, tune_thr=True)
 save_exp_result("exp01c_catboost_behav", "grouped_cv", "catboost_behav_78", res_cat)
-np.save(os.path.join(EXP01_CACHE, "oof_exp01c_catboost.npy"), res_cat["P7_oof"])
+np.save(os.path.join(EXP01_CACHE, "oof_exp01c_catboost.npy"), res_cat["oof_P7"])
 
 
 # 4. Honest 3-GBDT Average Blend (thresholds tuned on inner-val blended probs ONLY!)
@@ -223,7 +223,7 @@ def fit_predict_blend(tr, va, te):
 
 res_blend = run_cv("exp01d_gbdt_blend_behav", fit_predict_blend, GROUPED_FOLDS, Y8, GROUPS, tune_thr=True)
 save_exp_result("exp01d_gbdt_blend_behav", "grouped_cv", "blend3_behav_78", res_blend)
-np.save(os.path.join(EXP01_CACHE, "oof_exp01d_blend.npy"), res_blend["P7_oof"])
+np.save(os.path.join(EXP01_CACHE, "oof_exp01d_blend.npy"), res_blend["oof_P7"])
 
 # 5. Summary comparison table
 runs = [
