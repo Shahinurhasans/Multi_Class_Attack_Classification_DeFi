@@ -5,8 +5,21 @@
 #   3. most_frequent_combo : predicts most common train-fold combo
 # ============================================================
 
+import json
+import os
 import numpy as np
 import pandas as pd
+
+# Reload from cache if kernel restarted (no need to re-run Cell 4)
+if "GROUPED_FOLDS" not in globals():
+    work_df = pd.read_csv(os.path.join(CACHE_DIR, "workable_audited.csv"), low_memory=False)
+    Y8 = work_df[["y_" + c for c in LABELS8]].to_numpy(dtype=int)
+    Y7 = Y8[:, 1:]
+    GROUPS = np.load(os.path.join(CACHE_DIR, "groups.npy"))
+    with open(os.path.join(SPLIT_DIR, "cv_grouped_seed42.json"), "r", encoding="utf-8") as f:
+        GROUPED_FOLDS = json.load(f)
+    with open(os.path.join(SPLIT_DIR, "cv_random_seed42.json"), "r", encoding="utf-8") as f:
+        RANDOM_FOLDS = json.load(f)
 
 
 # 1. All-benign baseline
