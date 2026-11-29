@@ -7,8 +7,8 @@ import sys
 import json
 import subprocess
 
-# 1. Install packages needed for EXP-00 (quiet mode)
-packages = ["iterative-stratification", "ijson", "lightgbm", "xgboost"]
+# 1. Install only missing packages (keep Kaggle's prebuilt CUDA torch/xgboost/lightgbm)
+packages = ["iterative-stratification", "ijson"]
 subprocess.check_call([sys.executable, "-m", "pip", "install", "-q"] + packages)
 
 import numpy as np

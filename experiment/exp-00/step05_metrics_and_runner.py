@@ -1,14 +1,13 @@
 # ============================================================
-# EXP-00 | STEP 5: Metrics, Threshold Decoding, Dual-T4 GPU Helper & CV Runner
+# EXP-00 | STEP 5: Metrics, Threshold Decoding, GPU XGBoost & CV Runner
 #   - Reusable by EXP-00 through EXP-16
 #   - Inner-val-only threshold tuning (zero test leakage)
-#   - Parallel Binary-Relevance XGBoost across BOTH Tesla T4 GPUs
+#   - GPU-accelerated Binary-Relevance XGBoost (safe single-thread CUDA)
 # ============================================================
 
 import json
 import os
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -120,22 +119,26 @@ def group_bootstrap_ci(Y_true8, Y_pred8, groups, n_boot=1000, seed=42):
     return round(lo, 4), round(hi, 4)
 
 
-# 3. Dual-T4 GPU Parallel Binary-Relevance XGBoost (uses GPU 0 & GPU 1 together)
-def fit_predict_xgb_dual_gpu(X_tr, Y7_tr, X_va, Y7_va, X_te, seed=42):
-    n_gpus = torch.cuda.device_count()
-    n_workers = n_gpus if n_gpus > 0 else 2
+# 3. GPU Binary-Relevance XGBoost (plain loop — avoids CUDA thread crashes)
+def fit_predict_xgb_gpu(X_tr, Y7_tr, X_va, Y7_va, X_te, seed=42):
+    use_gpu = torch.cuda.is_available()
+    dev = "cuda:0" if use_gpu else "cpu"
 
-    def train_one_label(j):
+    P7_va = np.zeros((len(X_va), 7), dtype=float)
+    P7_te = np.zeros((len(X_te), 7), dtype=float)
+
+    for j in range(7):
         y_tr = Y7_tr[:, j]
         y_va = Y7_va[:, j]
         pos = int(y_tr.sum())
         neg = int(len(y_tr) - pos)
         if pos == 0:
-            return j, np.zeros(len(X_va)), np.zeros(len(X_te))
+            continue
         if neg == 0:
-            return j, np.ones(len(X_va)), np.ones(len(X_te))
+            P7_va[:, j] = 1.0
+            P7_te[:, j] = 1.0
+            continue
 
-        dev = f"cuda:{j % n_gpus}" if n_gpus > 0 else "cpu"
         model = XGBClassifier(
             n_estimators=250,
             learning_rate=0.05,
@@ -156,17 +159,8 @@ def fit_predict_xgb_dual_gpu(X_tr, Y7_tr, X_va, Y7_va, X_te, seed=42):
             model.set_params(early_stopping_rounds=None)
             model.fit(X_tr, y_tr, verbose=False)
 
-        p_va = model.predict_proba(X_va)[:, 1]
-        p_te = model.predict_proba(X_te)[:, 1]
-        return j, p_va, p_te
-
-    P7_va = np.zeros((len(X_va), 7), dtype=float)
-    P7_te = np.zeros((len(X_te), 7), dtype=float)
-
-    with ThreadPoolExecutor(max_workers=n_workers) as pool:
-        for j, p_va, p_te in pool.map(train_one_label, range(7)):
-            P7_va[:, j] = p_va
-            P7_te[:, j] = p_te
+        P7_va[:, j] = model.predict_proba(X_va)[:, 1]
+        P7_te[:, j] = model.predict_proba(X_te)[:, 1]
 
     return P7_va, P7_te
 
@@ -257,16 +251,16 @@ def save_exp_result(exp_name, protocol, model_name, result):
         row.to_csv(lb_path, index=False)
 
 
-# ---------------- QUICK SELF-TEST (VERIFY DUAL T4 GPUs) ----------------
+# ---------------- QUICK SELF-TEST (VERIFY GPU XGBOOST) ----------------
 rng_test = np.random.default_rng(SEED)
 X_syn = rng_test.normal(size=(60, 5)).astype(np.float32)
 Y7_syn = (rng_test.random((60, 7)) > 0.7).astype(int)
-p_va, p_te = fit_predict_xgb_dual_gpu(X_syn[:35], Y7_syn[:35], X_syn[35:48], Y7_syn[35:48], X_syn[48:])
+p_va, p_te = fit_predict_xgb_gpu(X_syn[:35], Y7_syn[:35], X_syn[35:48], Y7_syn[35:48], X_syn[48:])
 thr_test = tune_thresholds(p_va, Y7_syn[35:48])
 pred8_test = decode_predictions(p_te, thr_test)
 assert pred8_test.shape == (12, 8), "Wrong decoded shape!"
 assert np.all((pred8_test[:, 0] == 1) == (pred8_test[:, 1:].sum(axis=1) == 0)), "Benign derivation broken!"
 
-print(f"Dual-GPU XGBoost self-test passed on {torch.cuda.device_count()} GPU(s)!")
+print("GPU XGBoost self-test passed on:", "cuda:0" if torch.cuda.is_available() else "cpu")
 print("Decoded shape:", pred8_test.shape, "| Sample thresholds:", np.round(thr_test, 2).tolist())
 print("\nStep 5 OK!")
