@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import time
 from datetime import datetime, timezone
 
@@ -9,7 +10,7 @@ import pandas as pd
 import requests
 
 # ---------------- CONFIG ----------------
-API_KEY = ""
+API_KEY = ""            # paste key here OR store as Colab Secret 'ETHERSCAN_API_KEY'
 API_URL = "https://api.etherscan.io/v2/api"
 CHAIN_ID = 1
 
@@ -18,7 +19,7 @@ PAGE_SIZE = 1000        # Etherscan free plan limit per call
 SLEEP_SEC = 0.25        # delay between API calls (~4 calls/sec)
 REQUIRE_SOURCE = False  # keep False: most attack contracts are unverified
 
-# Full collection across all 8 classes (exploit_contract dropped; no per-class cap)
+# Full uncapped collection across all 8 classes (exploit_contract dropped)
 TARGET_LABELS = [0, 1, 2, 3, 4, 5, 6, 7]  # change to e.g. [0] to run one class at a time
 
 CLASS_MAP = {
@@ -48,9 +49,46 @@ INFRA_NAMES = {"UniswapV2Pair", "UniswapV3Pool", "PancakePair", "DefaultCallback
 EIP1167_RE = re.compile(r"363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3")
 EIP1967_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"
 
-# ---------------- KAGGLE PATHS ----------------
-CANDIDATES_FILE = "/kaggle/input/datasets/zerotoinfinitya/etherscan-candidates-csv/etherscan_candidates.csv"
-OUT_DIR = "/kaggle/working/dataset_full"
+# ---------------- COLAB + GOOGLE DRIVE SETUP ----------------
+IN_COLAB = "google.colab" in sys.modules
+if IN_COLAB:
+    from google.colab import drive
+    drive.mount("/content/drive", force_remount=False)
+
+    # Optionally load API key from Colab Secrets if API_KEY is left blank
+    if not API_KEY:
+        try:
+            from google.colab import userdata
+            API_KEY = userdata.get("ETHERSCAN_API_KEY") or ""
+        except Exception:
+            pass
+
+    DRIVE_PROJECT_DIR = "/content/drive/MyDrive/DEFI_DATASET"
+    os.makedirs(DRIVE_PROJECT_DIR, exist_ok=True)
+    OUT_DIR = os.path.join(DRIVE_PROJECT_DIR, "dataset_full")
+
+    # Auto-locate etherscan_candidates.csv on Google Drive or Colab /content
+    CANDIDATES_FILE = None
+    for cand_path in [
+        os.path.join(DRIVE_PROJECT_DIR, "etherscan_candidates.csv"),
+        "/content/drive/MyDrive/etherscan_candidates.csv",
+        "/content/etherscan_candidates.csv",
+    ]:
+        if os.path.exists(cand_path):
+            CANDIDATES_FILE = cand_path
+            break
+    if CANDIDATES_FILE is None:
+        raise FileNotFoundError(
+            f"Upload etherscan_candidates.csv to {DRIVE_PROJECT_DIR} (or /content/) first!"
+        )
+else:
+    # Fallback paths for Kaggle / local execution
+    CANDIDATES_FILE = "/kaggle/input/datasets/zerotoinfinitya/etherscan-candidates-csv/etherscan_candidates.csv"
+    OUT_DIR = "/kaggle/working/dataset_full"
+
+if not API_KEY:
+    raise ValueError("Set API_KEY at the top of the script (or as Colab Secret 'ETHERSCAN_API_KEY')!")
+
 os.makedirs(OUT_DIR, exist_ok=True)
 session = requests.Session()
 
@@ -471,22 +509,25 @@ for label in TARGET_LABELS:
                 "collected_at_utc": datetime.now(timezone.utc).isoformat(),
             }
 
-            # 7. Save raw JSON files
+            # 7. Save raw JSON files (skip empty token/failed files to keep Google Drive fast!)
             if normal_tx:
                 save_json(os.path.join(cdir, "transactions", f"{addr}.json"), normal_tx)
             if tx_data["txlistinternal"]:
                 save_json(os.path.join(cdir, "internal_transactions", f"{addr}.json"), tx_data["txlistinternal"])
-            if failed_tx:
-                save_json(os.path.join(cdir, "failed_transactions", f"{addr}.json"), failed_tx)
-            save_json(os.path.join(cdir, "token", "erc-20", f"{addr}.json"), tx_data["tokentx"])
-            save_json(os.path.join(cdir, "token", "erc-721", f"{addr}.json"), tx_data["tokennfttx"])
-            save_json(os.path.join(cdir, "token", "erc-1155", f"{addr}.json"), tx_data["token1155tx"])
+            if tx_data["tokentx"]:
+                save_json(os.path.join(cdir, "token", "erc-20", f"{addr}.json"), tx_data["tokentx"])
+            if tx_data["tokennfttx"]:
+                save_json(os.path.join(cdir, "token", "erc-721", f"{addr}.json"), tx_data["tokennfttx"])
+            if tx_data["token1155tx"]:
+                save_json(os.path.join(cdir, "token", "erc-1155", f"{addr}.json"), tx_data["token1155tx"])
             save_json(os.path.join(cdir, "address", f"{addr}.json"), stats)
 
-            # 8. Save row to class CSV and checkpoint
+            # 8. Save row to class CSV and flush checkpoint immediately to Google Drive
             pd.DataFrame([stats]).to_csv(master_file, mode="a", header=not os.path.exists(master_file), index=False)
             with open(checkpoint_file, "a", encoding="utf-8") as f:
                 f.write(addr + "\n")
+                f.flush()
+                os.fsync(f.fileno())
 
             collected += 1
             partial_flag = f"⚠️ PARTIAL (before block {cut_block})" if cut_block else "✅ FULL"
@@ -498,6 +539,17 @@ for label in TARGET_LABELS:
         except Exception as e:
             failed_count += 1
             print(f"  ❌ FAILED on {addr}: {e}")
+
+    # Auto-refresh merged master_full_dataset.csv on Drive after each class finishes
+    all_dfs_partial = []
+    for lbl_m in sorted(CLASS_MAP):
+        fpath_m = os.path.join(OUT_DIR, f"master_label{lbl_m}.csv")
+        if os.path.exists(fpath_m):
+            all_dfs_partial.append(pd.read_csv(fpath_m, low_memory=False))
+    if all_dfs_partial:
+        merged_p = pd.concat(all_dfs_partial, ignore_index=True)
+        merged_p.to_csv(os.path.join(OUT_DIR, "master_full_dataset.csv"), index=False)
+        print(f"  💾 Updated master_full_dataset.csv on Drive ({len(merged_p):,} total rows)")
 
 
 # ---------------- MERGE ALL CLASSES & PRINT SUMMARY ----------------
