@@ -12,6 +12,7 @@ cells beyond what the pipeline already caches).
 | 1 | `cell1_setup_load_cache.py` | Pulls the Stage 2 cache from a public Drive folder via `gdown`, loads features + event/opcode tensors, builds the 5-fold clone-grouped splits for seed 42. | No | 1–2 min (first run) / < 5 s (subsequent) |
 | 2 | `cell2_model1_svm.py` | **Model 1 / 6** — Static TF-IDF Linear SVM at `t=0` (opcode + selector tokens; no transaction history). Reads cached Stage 4 `tv_svm` / `te_svm`, tunes per-class thresholds on inner-OOF, aggregates OOF, writes `results/model1_svm_*`. | No (uses cached preds) | ~45 s |
 | 3 | `cell3_model2_gbdt.py` | **Model 2 / 6** — GBDT Suite (CatBoost + XGBoost + LightGBM logit-average) with Stage-1 benign-vs-attack gate. Reads cached Stage 4 `tv_gbdt` / `te_gbdt` / `tv_patt` / `te_patt`, tunes per-class thresholds *and* the Stage-1 gate on inner-OOF, decodes test fold (benign if gate shuts), writes `results/model2_gbdt_*`. | No (uses cached preds) | ~1–2 min |
+| 4 | `cell4_model3_gbdt_svm.py` | **Model 3 / 6** — Classical GBDT + Static TF-IDF SVM convex logit blend (0.80 / 0.20). GBDT brings behavioural/domain signal, SVM brings bytecode/selector signal; Stage-1 gate re-tuned on the blended score. Writes `results/model3_gbdt_svm_*`. | No (uses cached preds) | ~1–2 min |
 
 Additional model cells will be added one at a time.
 
@@ -21,6 +22,7 @@ Additional model cells will be added one at a time.
 |---|---|---|---|
 | 1. Static TF-IDF Linear SVM (t=0) | 0.7771 | 0.8358 | 0.5977 |
 | 2. GBDT Suite (CB+XGB+LGB) | _run pending_ | _run pending_ | _run pending_ |
+| 3. Classical GBDT + Static SVM | _run pending_ | _run pending_ | _run pending_ |
 
 ## Conventions
 
