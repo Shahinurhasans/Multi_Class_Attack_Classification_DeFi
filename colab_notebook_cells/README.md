@@ -1,0 +1,22 @@
+# Colab Notebook Cells — Single-Seed Walkthrough
+
+One Colab cell per file. Paste each into its own cell in a Colab Pro notebook
+with an L4 GPU + High-RAM runtime and run them in order. Every cell leaves its
+outputs in the Python namespace for later cells to reuse (no file I/O between
+cells beyond what the pipeline already caches).
+
+## Order
+
+| # | File | Purpose | Needs training? | Approx. time |
+|---|------|---------|------------------|--------------|
+| 1 | `cell1_setup_load_cache.py` | Pulls the Stage 2 cache from a public Drive folder via `gdown`, loads features + event/opcode tensors, builds the 5-fold clone-grouped splits for seed 42. | No | 1–2 min (first run) / < 5 s (subsequent) |
+
+Additional model cells will be added one at a time.
+
+## Conventions
+
+- Single seed (42) only. Multi-seed runs are a later step.
+- All intermediate artefacts live under `/content/defi_run/` on Colab local SSD.
+- Per-fold prediction `.npz` files in `preds_classical/` and `preds_deep/`
+  are reused automatically when a cell sees them on disk.
+- Results land in `/content/defi_run/results/`.
