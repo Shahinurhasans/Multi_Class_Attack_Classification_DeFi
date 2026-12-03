@@ -14,8 +14,10 @@ cells beyond what the pipeline already caches).
 | 3 | `cell3_model2_gbdt.py` | **Model 2 / 6** — GBDT Suite (CatBoost + XGBoost + LightGBM logit-average) with Stage-1 benign-vs-attack gate. Reads cached Stage 4 `tv_gbdt` / `te_gbdt` / `tv_patt` / `te_patt`, tunes per-class thresholds *and* the Stage-1 gate on inner-OOF, decodes test fold (benign if gate shuts), writes `results/model2_gbdt_*`. | No (uses cached preds) | ~1–2 min |
 | 4 | `cell4_model3_gbdt_svm.py` | **Model 3 / 6** — Classical GBDT + Static TF-IDF SVM convex logit blend (0.80 / 0.20). GBDT brings behavioural/domain signal, SVM brings bytecode/selector signal; Stage-1 gate re-tuned on the blended score. Writes `results/model3_gbdt_svm_*`. | No (uses cached preds) | ~1–2 min |
 | 5 | `cell5_model4_deep.py` | **Model 4 / 6** — DeepEventTabNet alone (5-stream event BiGRU + tabular MLP + bytecode Conv1D). No Stage-1 gate; benign = no class fires, noisy-OR `1 - prod(1 - P_j)` as benign-ranking score. Reads cached Stage 5 `tv_deep` / `te_deep`. Writes `results/model4_deep_*`. | No (uses cached preds) | ~45–60 s |
+| 6 | `cell6_model5_fusion.py` | **Model 5 / 6** — Grand Multimodal Fusion (GBDT + SVM + DeepEventTabNet). Per-label AP-optimal convex logit weights chosen on inner-OOF from `W3_GRID` (8 triples); multimodal Stage-1 gate `0.60 * p_att_cls + 0.40 * noisy_or(deep)`. Writes `results/model5_fusion_*`. | No (uses cached preds) | ~1–2 min |
 
 | 6 | `cell6_model5_fusion.py` | **Model 5 / 6** — Grand Multimodal Fusion: per-label AP-optimal convex logit blend of GBDT + SVM + Deep from an 8-candidate weight grid. Combined Stage-1 gate `0.60 * classical_patt + 0.40 * noisy_or(deep)`. Writes `results/model5_fusion_*`. | No (uses cached preds) | ~2–3 min |
+| 7 | `cell7_model6_fusion_xlabel.py` | **Model 6 / 6** — Grand Multimodal Fusion + Cross-Label Meta-Calibrator: same fusion + gate as Model 5, plus clone-grouped 4-fold logistic meta-calibrator over the 7 fused attack logits (`0.65 * fused + 0.35 * meta`). Writes `results/model6_fusion_xlabel_*`. | No (uses cached preds) | ~2–3 min |
 
 Additional model cells will be added one at a time.
 
@@ -28,6 +30,9 @@ Additional model cells will be added one at a time.
 | 3. Classical GBDT + Static SVM | _run pending_ | _run pending_ | _run pending_ |
 | 4. DeepEventTabNet alone | _run pending_ | _run pending_ | _run pending_ |
 | 5. Grand Multimodal Fusion | _run pending_ | _run pending_ | _run pending_ |
+| 6. Grand Fusion + Cross-Label | _run pending_ | _run pending_ | _run pending_ |
+| 5. Grand Multimodal Fusion | _run pending_ | _run pending_ | _run pending_ |
+| 6. Grand Fusion + Cross-Label | _run pending_ | _run pending_ | _run pending_ |
 
 ## Conventions
 
