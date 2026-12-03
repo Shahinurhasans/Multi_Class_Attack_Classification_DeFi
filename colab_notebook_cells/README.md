@@ -13,6 +13,7 @@ cells beyond what the pipeline already caches).
 | 2 | `cell2_model1_svm.py` | **Model 1 / 6** — Static TF-IDF Linear SVM at `t=0` (opcode + selector tokens; no transaction history). Reads cached Stage 4 `tv_svm` / `te_svm`, tunes per-class thresholds on inner-OOF, aggregates OOF, writes `results/model1_svm_*`. | No (uses cached preds) | ~45 s |
 | 3 | `cell3_model2_gbdt.py` | **Model 2 / 6** — GBDT Suite (CatBoost + XGBoost + LightGBM logit-average) with Stage-1 benign-vs-attack gate. Reads cached Stage 4 `tv_gbdt` / `te_gbdt` / `tv_patt` / `te_patt`, tunes per-class thresholds *and* the Stage-1 gate on inner-OOF, decodes test fold (benign if gate shuts), writes `results/model2_gbdt_*`. | No (uses cached preds) | ~1–2 min |
 | 4 | `cell4_model3_gbdt_svm.py` | **Model 3 / 6** — Classical GBDT + Static TF-IDF SVM convex logit blend (0.80 / 0.20). GBDT brings behavioural/domain signal, SVM brings bytecode/selector signal; Stage-1 gate re-tuned on the blended score. Writes `results/model3_gbdt_svm_*`. | No (uses cached preds) | ~1–2 min |
+| 5 | `cell5_model4_deep.py` | **Model 4 / 6** — DeepEventTabNet alone (5-stream event BiGRU + tabular MLP + bytecode Conv1D). No Stage-1 gate; benign = no class fires, noisy-OR `1 - prod(1 - P_j)` as benign-ranking score. Reads cached Stage 5 `tv_deep` / `te_deep`. Writes `results/model4_deep_*`. | No (uses cached preds) | ~45–60 s |
 
 Additional model cells will be added one at a time.
 
@@ -23,6 +24,7 @@ Additional model cells will be added one at a time.
 | 1. Static TF-IDF Linear SVM (t=0) | 0.7771 | 0.8358 | 0.5977 |
 | 2. GBDT Suite (CB+XGB+LGB) | _run pending_ | _run pending_ | _run pending_ |
 | 3. Classical GBDT + Static SVM | _run pending_ | _run pending_ | _run pending_ |
+| 4. DeepEventTabNet alone | _run pending_ | _run pending_ | _run pending_ |
 
 ## Conventions
 
