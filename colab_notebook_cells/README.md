@@ -10,8 +10,15 @@ cells beyond what the pipeline already caches).
 | # | File | Purpose | Needs training? | Approx. time |
 |---|------|---------|------------------|--------------|
 | 1 | `cell1_setup_load_cache.py` | Pulls the Stage 2 cache from a public Drive folder via `gdown`, loads features + event/opcode tensors, builds the 5-fold clone-grouped splits for seed 42. | No | 1–2 min (first run) / < 5 s (subsequent) |
+| 2 | `cell2_model1_svm.py` | **Model 1 / 6** — Static TF-IDF Linear SVM at `t=0` (opcode + selector tokens; no transaction history). Reads cached Stage 4 `tv_svm` / `te_svm`, tunes per-class thresholds on inner-OOF, aggregates OOF, writes `results/model1_svm_*`. | No (uses cached preds) | ~45 s |
 
 Additional model cells will be added one at a time.
+
+## Scores so far (seed=42, 5-fold clone-grouped OOF)
+
+| Model | Macro-F1 (present) | mAP | Subset acc |
+|---|---|---|---|
+| 1. Static TF-IDF Linear SVM (t=0) | 0.7771 | 0.8358 | 0.5977 |
 
 ## Conventions
 
