@@ -15,6 +15,8 @@ cells beyond what the pipeline already caches).
 | 4 | `cell4_model3_gbdt_svm.py` | **Model 3 / 6** — Classical GBDT + Static TF-IDF SVM convex logit blend (0.80 / 0.20). GBDT brings behavioural/domain signal, SVM brings bytecode/selector signal; Stage-1 gate re-tuned on the blended score. Writes `results/model3_gbdt_svm_*`. | No (uses cached preds) | ~1–2 min |
 | 5 | `cell5_model4_deep.py` | **Model 4 / 6** — DeepEventTabNet alone (5-stream event BiGRU + tabular MLP + bytecode Conv1D). No Stage-1 gate; benign = no class fires, noisy-OR `1 - prod(1 - P_j)` as benign-ranking score. Reads cached Stage 5 `tv_deep` / `te_deep`. Writes `results/model4_deep_*`. | No (uses cached preds) | ~45–60 s |
 
+| 6 | `cell6_model5_fusion.py` | **Model 5 / 6** — Grand Multimodal Fusion: per-label AP-optimal convex logit blend of GBDT + SVM + Deep from an 8-candidate weight grid. Combined Stage-1 gate `0.60 * classical_patt + 0.40 * noisy_or(deep)`. Writes `results/model5_fusion_*`. | No (uses cached preds) | ~2–3 min |
+
 Additional model cells will be added one at a time.
 
 ## Scores so far (seed=42, 5-fold clone-grouped OOF)
@@ -25,6 +27,7 @@ Additional model cells will be added one at a time.
 | 2. GBDT Suite (CB+XGB+LGB) | _run pending_ | _run pending_ | _run pending_ |
 | 3. Classical GBDT + Static SVM | _run pending_ | _run pending_ | _run pending_ |
 | 4. DeepEventTabNet alone | _run pending_ | _run pending_ | _run pending_ |
+| 5. Grand Multimodal Fusion | _run pending_ | _run pending_ | _run pending_ |
 
 ## Conventions
 
