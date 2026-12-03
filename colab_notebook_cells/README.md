@@ -18,6 +18,7 @@ cells beyond what the pipeline already caches).
 
 | 6 | `cell6_model5_fusion.py` | **Model 5 / 6** — Grand Multimodal Fusion: per-label AP-optimal convex logit blend of GBDT + SVM + Deep from an 8-candidate weight grid. Combined Stage-1 gate `0.60 * classical_patt + 0.40 * noisy_or(deep)`. Writes `results/model5_fusion_*`. | No (uses cached preds) | ~2–3 min |
 | 7 | `cell7_model6_fusion_xlabel.py` | **Model 6 / 6** — Grand Multimodal Fusion + Cross-Label Meta-Calibrator: same fusion + gate as Model 5, plus clone-grouped 4-fold logistic meta-calibrator over the 7 fused attack logits (`0.65 * fused + 0.35 * meta`). Writes `results/model6_fusion_xlabel_*`. | No (uses cached preds) | ~2–3 min |
+| 8 | `cell8_summary_and_plots.py` | **Final Benchmark Summary & Champion Plot** — Aggregates Models 1–6 reports, computes 1,000-resample clone-grouped 95% bootstrap CIs for Models 5 & 6, selects the champion, writes `final_full_benchmark.csv` / `final_per_class_report.csv` / `final_report.json` / `final_per_class_performance.png`. | No (reads model outputs) | ~15–30 s |
 
 Additional model cells will be added one at a time.
 
